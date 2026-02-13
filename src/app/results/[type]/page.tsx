@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
@@ -19,8 +19,10 @@ import {
   TrendingUp,
   TrendingDown,
   AlertCircle,
-  CheckCircle
+  CheckCircle,
+  FileText
 } from 'lucide-react'
+import { generateResultsPDF } from '@/lib/pdf-generator'
 
 const quotientInfo: Record<string, { name: string; description: string; icon: string; color: string; dimensions?: any[] }> = {
   IQ: { 
@@ -143,6 +145,28 @@ export default function ResultsPage() {
     }
   }
 
+
+  // Handle PDF Download
+  const handleDownloadPDF = () => {
+    const userData = localStorage.getItem('userData')
+    const user = userData ? JSON.parse(userData) : { name: 'User', email: 'user@email.com' }
+
+    
+    generateResultsPDF({
+      userName: user.name || 'User',
+      userEmail: user.email || 'user@email.com',
+      assessmentDate: new Date().toLocaleDateString(),
+      quotientType: quotientType,
+      quotientName: info.name,
+      overallScore: score,
+      level: level.label,
+      dimensions: dimensionScores,
+      recommendations: dimensionScores.filter(d => d.score < 70).map(d => d.name + ' needs more practice'),
+      strengths: dimensionScores.filter(d => d.score >= 70).map(d => d.name + ' is a strength'),
+      areasForImprovement: dimensionScores.filter(d => d.score < 70).map(d => 'Focus on improving ' + d.name)
+    })
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
       {/* Header */}
@@ -222,7 +246,7 @@ export default function ResultsPage() {
               </p>
 
               <div className="flex flex-wrap gap-3">
-                <button className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <button onClick={handleDownloadPDF} className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer">
                   <Download className="w-4 h-4" />
                   <span>Download PDF</span>
                 </button>
