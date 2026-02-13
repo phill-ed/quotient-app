@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from 'react'
-import { useParams, useSearchParams } from 'next/navigation'
+import { useState, useEffect } from 'react'
+import { useRouter, useParams, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { 
@@ -99,10 +99,43 @@ const getScoreLevel = (score: number) => {
 }
 
 export default function ResultsPage() {
+  const router = useRouter()
   const params = useParams()
   const searchParams = useSearchParams()
   const quotientType = params.type as string
   const score = parseInt(searchParams.get('score') || '0')
+  
+  // Payment Check - Redirect to payment if not paid
+  const [hasAccess, setHasAccess] = useState(false)
+  const [isChecking, setIsChecking] = useState(true)
+  
+  useEffect(() => {
+    // Check if user has paid for this quotient
+    const paymentStatus = localStorage.getItem(`payment_${quotientType}`)
+    const paymentSuccess = searchParams.get('payment') === 'success'
+    
+    if (paymentStatus === 'paid' || paymentSuccess) {
+      setHasAccess(true)
+    }
+    setIsChecking(false)
+  }, [quotientType, searchParams])
+  
+  // Show loading while checking
+  if (isChecking) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-900 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      </div>
+    )
+  }
+  
+  // Redirect to payment if not paid
+  if (!hasAccess) {
+    if (typeof window !== 'undefined') {
+      router.push(`/payment?type=${quotientType}`)
+    }
+    return null
+  }
   
   const info = quotientInfo[quotientType] || quotientInfo['IQ']
   const level = getScoreLevel(score)
@@ -140,18 +173,15 @@ export default function ResultsPage() {
     }
     return {
       title: 'Needs Work',
-      description: `Your ${dimension.toLowerCase()} could use some attention. Consider focused practice.`,
-      icon: <AlertCircle className="w-6 h-6 text-orange-500" />
+      description: `Your ${dimension.toLowerCase()} requires attention. Consider focusing on this area.`,
+      icon: <TrendingDown className="w-6 h-6 text-red-500" />
     }
   }
 
-
-  // Handle PDF Download
   const handleDownloadPDF = () => {
     const userData = localStorage.getItem('userData')
     const user = userData ? JSON.parse(userData) : { name: 'User', email: 'user@email.com' }
 
-    
     generateResultsPDF({
       userName: user.name || 'User',
       userEmail: user.email || 'user@email.com',
@@ -176,93 +206,66 @@ export default function ResultsPage() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
           >
-            <div className="w-20 h-20 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4 text-4xl">
-              {info.icon}
+            <div className="flex justify-center mb-4">
+              <div className="w-20 h-20 bg-white/20 rounded-2xl flex items-center justify-center text-4xl backdrop-blur-sm">
+                {info.icon}
+              </div>
             </div>
-            <h1 className="text-3xl font-bold mb-2">
+            <h1 className="text-3xl md:text-4xl font-bold mb-2">
               {info.name} Assessment Results
             </h1>
-            <p className="text-blue-200">{info.description}</p>
+            <p className="text-blue-100">{info.description}</p>
           </motion.div>
         </div>
       </header>
 
-      {/* Score Card */}
-      <div className="max-w-4xl mx-auto -mt-8 px-4">
+      <main className="max-w-4xl mx-auto px-4 py-8">
+        {/* Score Card */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white dark:bg-slate-800 rounded-2xl shadow-lg p-8"
+          transition={{ delay: 0.1 }}
+          className="bg-white dark:bg-slate-800 rounded-2xl shadow-lg p-8 mb-8"
         >
-          <div className="flex flex-col md:flex-row items-center gap-8">
-            {/* Score Circle */}
-            <div className="relative">
-              <svg className="w-40 h-40 transform -rotate-90">
-                <circle
-                  cx="80"
-                  cy="80"
-                  r="70"
-                  fill="none"
-                  stroke="#e5e7eb"
-                  strokeWidth="12"
-                />
-                <circle
-                  cx="80"
-                  cy="80"
-                  r="70"
-                  fill="none"
-                  stroke="#3b82f6"
-                  strokeWidth="12"
-                  strokeDasharray={`${score * 4.4} 440`}
-                  strokeLinecap="round"
-                  className="transition-all duration-1000"
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-4xl font-bold text-gray-900 dark:text-white">
-                  {score}%
-                </span>
-                <span className={`text-sm font-medium ${level.color}`}>
-                  {level.label}
-                </span>
-              </div>
+          <div className="text-center">
+            <div className="inline-flex items-center justify-center w-20 h-20 bg-green-100 text-green-600 rounded-full mb-4">
+              <Trophy className="w-10 h-10" />
             </div>
+            
+            <h2 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
+              {score}%
+            </h2>
+            
+            <div className={`inline-flex items-center px-4 py-2 rounded-full text-lg font-medium ${level.color} ${level.bg}`}>
+              <Trophy className="w-4 h-4 mr-2" />
+              {level.label} Score
+            </div>
+            
+            <p className="text-gray-600 dark:text-gray-400 mb-4">
+              {score >= 80 
+                ? 'Outstanding performance! You demonstrate exceptional abilities in this quotient.'
+                : score >= 60
+                ? 'Great job! You have solid capabilities with room for further development.'
+                : score >= 40
+                ? 'Good effort! This quotient shows potential for improvement.'
+                : 'Keep practicing! Every skill can be developed with focused effort.'}
+            </p>
 
-            {/* Score Info */}
-            <div className="flex-1 text-center md:text-left">
-              <div className={`inline-flex items-center px-4 py-2 rounded-full ${level.bg} ${level.color} font-medium mb-4`}>
-                <Trophy className="w-4 h-4 mr-2" />
-                {level.label} Score
-              </div>
-              
-              <p className="text-gray-600 dark:text-gray-400 mb-4">
-                {score >= 80 
-                  ? 'Outstanding performance! You demonstrate exceptional abilities in this quotient.'
-                  : score >= 60
-                  ? 'Great job! You have solid capabilities with room for further development.'
-                  : score >= 40
-                  ? 'Good effort! This quotient shows potential for improvement.'
-                  : 'Keep practicing! Every skill can be developed with focused effort.'}
-              </p>
-
-              <div className="flex flex-wrap gap-3">
-                <button onClick={handleDownloadPDF} className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 cursor-pointer">
-                  <Download className="w-4 h-4" />
-                  <span>Download PDF</span>
-                </button>
-                <button className="flex items-center space-x-2 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">
-                  <Share2 className="w-4 h-4" />
-                  <span>Share</span>
-                </button>
-              </div>
+            <div className="flex flex-wrap gap-3 justify-center">
+              <button onClick={handleDownloadPDF} className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                <Download className="w-4 h-4" />
+                <span>Download PDF</span>
+              </button>
+              <button className="flex items-center space-x-2 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700">
+                <Share2 className="w-4 h-4" />
+                <span>Share</span>
+              </button>
             </div>
           </div>
         </motion.div>
-      </div>
 
-      {/* Dimension Breakdown */}
-      {dimensionScores.length > 0 && (
-        <div className="max-w-4xl mx-auto mt-8 px-4">
+        {/* Dimension Breakdown */}
+        {dimensionScores.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -316,101 +319,41 @@ export default function ResultsPage() {
               })}
             </div>
           </motion.div>
-        </div>
-      )}
+        )}
 
-      {/* Recommendations */}
-      <div className="max-w-4xl mx-auto mt-8 px-4">
+        {/* Next Steps */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="bg-white dark:bg-slate-800 rounded-2xl shadow-lg p-6"
+          className="bg-gradient-to-r from-blue-500 to-purple-600 rounded-2xl shadow-lg p-6 mt-8 text-white text-center"
         >
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">
-            💡 Recommendations
-          </h2>
-          
-          <div className="grid md:grid-cols-2 gap-4">
-            <div className="p-4 bg-green-50 dark:bg-green-900/20 rounded-xl">
-              <h3 className="font-semibold text-green-800 dark:text-green-300 mb-2">
-                ✅ Strengths
-              </h3>
-              <ul className="text-sm text-green-700 dark:text-green-400 space-y-1">
-                {dimensionScores
-                  .filter(d => d.score >= 70)
-                  .map(d => (
-                    <li key={d.name}>• {d.name} ({d.score}%)</li>
-                  ))}
-              </ul>
-            </div>
-            
-            <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
-              <h3 className="font-semibold text-blue-800 dark:text-blue-300 mb-2">
-                🎯 Focus Areas
-              </h3>
-              <ul className="text-sm text-blue-700 dark:text-blue-400 space-y-1">
-                {dimensionScores
-                  .filter(d => d.score < 70)
-                  .sort((a, b) => a.score - b.score)
-                  .map(d => (
-                    <li key={d.name}>• {d.name} ({d.score}%)</li>
-                  ))}
-              </ul>
-            </div>
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Next Actions */}
-      <div className="max-w-4xl mx-auto mt-8 px-4 pb-12">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-          className="bg-gradient-to-r from-blue-600 to-purple-600 rounded-2xl shadow-lg p-8 text-white text-center"
-        >
-          <h2 className="text-2xl font-bold mb-4">
-            Continue Your Journey
-          </h2>
-          <p className="text-blue-100 mb-6">
-            Complete more assessments to get a complete picture of your abilities.
+          <h3 className="text-xl font-bold mb-2">Continue Your Journey</h3>
+          <p className="text-blue-100 mb-4">
+            Take the remaining quotients for a complete picture of your abilities!
           </p>
-
-          <div className="flex flex-wrap justify-center gap-4">
+          <div className="flex flex-wrap gap-3 justify-center">
             {nextQuotients.length > 0 ? (
-              nextQuotients.slice(0, 3).map((q, index) => (
+              nextQuotients.map((q: string) => (
                 <Link
                   key={q}
-                  href={`/assessment/${q}`}
-                  className={`flex items-center space-x-2 px-6 py-3 bg-white text-blue-600 rounded-lg font-medium hover:bg-blue-50 transition-colors ${
-                    index === 0 ? 'animate-pulse' : ''
-                  }`}
+                  href={`/registration?quotient=${q}`}
+                  className="px-6 py-2 bg-white text-blue-600 rounded-lg hover:bg-blue-50 font-medium"
                 >
-                  <span>
-                    {quotientInfo[q]?.icon} {quotientInfo[q]?.name}
-                  </span>
-                  {index === 0 && <ArrowRight className="w-4 h-4" />}
+                  Take {quotientInfo[q]?.name || q} →
                 </Link>
               ))
             ) : (
               <Link
-                href="/landing"
-                className="flex items-center space-x-2 px-6 py-3 bg-white text-blue-600 rounded-lg font-medium hover:bg-blue-50 transition-colors"
+                href="/"
+                className="px-6 py-2 bg-white text-blue-600 rounded-lg hover:bg-blue-50 font-medium"
               >
-                <Home className="w-5 h-5" />
-                <span>Back to Home</span>
+                Back to Home
               </Link>
             )}
           </div>
-
-          {nextQuotients.length > 3 && (
-            <p className="text-blue-200 mt-4 text-sm">
-              +{nextQuotients.length - 3} more assessments available
-            </p>
-          )}
         </motion.div>
-      </div>
+      </main>
     </div>
   )
 }
