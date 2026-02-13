@@ -145,7 +145,8 @@ export default function QuestionsPage() {
   const [selectedQuestion, setSelectedQuestion] = useState<typeof questionsData[0] | null>(null)
 
   const filteredQuestions = questionsData.filter(q => {
-    const matchesSearch = q.question.toLowerCase().includes(searchQuery.toLowerCase())
+    const questionText = (q.question || q.statement || '').toLowerCase()
+    const matchesSearch = questionText.includes(searchQuery.toLowerCase())
     const matchesQuotient = quotientFilter === 'all' || q.quotient === quotientFilter
     const matchesType = typeFilter === 'all' || q.type === typeFilter
     const matchesDifficulty = difficultyFilter === 'all' || q.difficulty === difficultyFilter
